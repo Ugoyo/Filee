@@ -3,55 +3,16 @@ name: DVD test disc
 on:
   push:
     branches: [ci/dvd-test-disc]
+  workflow_dispatch:
 jobs:
   disc:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: Tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq dvdauthor xorriso ffmpeg fonts-dejavu-core
       - name: Build the disc
-        run: |
-          set -e
-          mkdir work && cd work
-          # Title 1: a 15 s warning, one audio track.
-          ffmpeg -v error -f lavfi -i "testsrc2=size=720x576:rate=25:duration=15" -f lavfi -i "sine=frequency=440:duration=15" \
-            -target pal-dvd -aspect 16:9 warning.mpg
-          # Title 2: the 3-minute film, English and French audio.
-          ffmpeg -v error -f lavfi -i "testsrc=size=720x576:rate=25:duration=180" \
-            -f lavfi -i "sine=frequency=330:duration=180" -f lavfi -i "sine=frequency=550:duration=180" \
-            -map 0:v -map 1:a -map 2:a -target pal-dvd -aspect 16:9 -metadata:s:a:0 language=eng -metadata:s:a:1 language=fre film-raw.mpg
-          # Subtitles (English) burnt into a DVD subpicture track with spumux.
-          printf '1\n00:00:02,000 --> 00:00:20,000\nHello, this is an English subtitle\n\n2\n00:01:00,000 --> 00:01:20,000\nSecond line\n' > en.srt
-          mkdir -p ~/.spumux && cp /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf ~/.spumux/
-          cat > spu.xml <<'XML'
-          <subpictures format="PAL"><stream>
-            <textsub filename="en.srt" characterset="UTF-8" fontsize="28.0" font="DejaVuSans.ttf"
-              horizontal-alignment="center" vertical-alignment="bottom" bottom-margin="40" movie-width="720" movie-height="576" />
-          </stream></subpictures>
-          XML
-          spumux -s0 spu.xml < film-raw.mpg > film.mpg
-          cat > dvd.xml <<'XML'
-          <dvdauthor dest="dvd">
-            <vmgm />
-            <titleset>
-              <titles>
-                <audio lang="en" />
-                <pgc><vob file="warning.mpg" /></pgc>
-              </titles>
-            </titleset>
-            <titleset>
-              <titles>
-                <video aspect="16:9" />
-                <audio lang="en" /><audio lang="fr" />
-                <subpicture lang="en" />
-                <pgc><vob file="film.mpg" chapters="0,0:30,1:00,1:30,2:00,2:30" /></pgc>
-              </titles>
-            </titleset>
-          </dvdauthor>
-          XML
-          VIDEO_FORMAT=PAL dvdauthor -x dvd.xml
-          xorriso -as mkisofs -dvd-video -V FILEE_TEST -o ../filee-test-dvd.iso dvd
-          ls -la ../filee-test-dvd.iso dvd/VIDEO_TS
+        run: bash build.sh
       - uses: actions/upload-artifact@v4
         with:
           name: filee-test-dvd
